@@ -1,0 +1,128 @@
+"""Load config.toml and environment secrets."""
+
+from __future__ import annotations
+
+import os
+import tomllib
+from dataclasses import dataclass
+from datetime import datetime, time
+from pathlib import Path
+from typing import Mapping
+from zoneinfo import ZoneInfo
+
+
+@dataclass(frozen=True)
+class Settings:
+    category: str
+    weekly_budget_cents: int
+    timezone: ZoneInfo
+    quiet_start: time
+    quiet_end: time
+    max_proactive_per_week: int
+    telegram_token: str
+    telegram_user_id: int
+    anthropic_api_key: str
+    anthropic_model: str
+    database_path: Path
+
+    def __repr__(self) -> str:
+        return (
+            f"Settings(category={self.category!r}, "
+            f"weekly_budget_cents={self.weekly_budget_cents}, "
+            f"timezone={self.timezone.key!r}, "
+            f"telegram_user_id={self.telegram_user_id})"
+        )
+
+
+def project_root() -> Path:
+    return Path(__file__).resolve().parent.parent
+
+
+def load_settings(
+    root: Path | None = None,
+    environ: Mapping[str, str] | None = None,
+) -> Settings:
+    project = project_root() if root is None else root
+    merged: dict[str, str] = {}
+    merged.update(_load_dotenv(project / ".env"))
+    if environ is None:
+        merged.update(os.environ)
+    else:
+        merged.update(environ)
+
+    config_path = project / "config.toml"
+    if not config_path.is_file():
+        raise ValueError("Missing config.toml")
+    with config_path.open("rb") as handle:
+        data = tomllib.load(handle)
+
+    category = str(data["category"]).strip()
+    if not category:
+        raise ValueError("category must not be empty")
+    budget = int(data["weekly_budget_cents"])
+    if budget <= 0:
+        raise ValueError("weekly_budget_cents must be positive")
+    cap = int(data["max_proactive_per_week"])
+    if cap < 0:
+        raise ValueError("max_proactive_per_week must be zero or more")
+
+    token = _required(merged, "TELEGRAM_BOT_TOKEN")
+    user_raw = _required(merged, "TELEGRAM_USER_ID")
+    try:
+        user_id = int(user_raw)
+    except ValueError as exc:
+        raise ValueError("TELEGRAM_USER_ID must be a number") from exc
+
+    db_raw = merged.get("DATABASE_PATH", "").strip()
+    if db_raw:
+        database_path = Path(db_raw)
+        if not database_path.is_absolute():
+            database_path = project / database_path
+    else:
+        database_path = project / "andy.db"
+
+    return Settings(
+        category=category,
+        weekly_budget_cents=budget,
+        timezone=ZoneInfo(str(data["timezone"])),
+        quiet_start=_parse_time(str(data["quiet_start"])),
+        quiet_end=_parse_time(str(data["quiet_end"])),
+        max_proactive_per_week=cap,
+        telegram_token=token,
+        telegram_user_id=user_id,
+        anthropic_api_key=merged.get("ANTHROPIC_API_KEY", "").strip(),
+        anthropic_model=merged.get("ANTHROPIC_MODEL", "").strip(),
+        database_path=database_path,
+    )
+
+
+def _required(env: Mapping[str, str], key: str) -> str:
+    value = env.get(key, "").strip()
+    if not value:
+        raise ValueError(f"Set {key} in .env")
+    return value
+
+
+def _parse_time(value: str) -> time:
+    try:
+        return datetime.strptime(value, "%H:%M").time()
+    except ValueError as exc:
+        raise ValueError(f"Expected HH:MM, got {value!r}") from exc
+
+
+def _load_dotenv(path: Path) -> dict[str, str]:
+    if not path.is_file():
+        return {}
+    values: dict[str, str] = {}
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.strip()
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in {'"', "'"}:
+            value = value[1:-1]
+        if key:
+            values[key] = value
+    return values

@@ -47,6 +47,14 @@ class Database:
                 )
                 """
             )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS inbound_sms (
+                    message_sid TEXT PRIMARY KEY,
+                    reply TEXT NOT NULL
+                )
+                """
+            )
 
     def add_expense(self, amount_cents: int, note: str, created_at: datetime) -> int:
         if amount_cents <= 0:
@@ -116,10 +124,29 @@ class Database:
         with self._connect() as conn:
             conn.execute("DELETE FROM meta WHERE key = ?", (key,))
 
+    def get_inbound_reply(self, message_sid: str) -> str | None:
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT reply FROM inbound_sms WHERE message_sid = ?",
+                (message_sid,),
+            ).fetchone()
+        return None if row is None else str(row["reply"])
+
+    def save_inbound_reply(self, message_sid: str, reply: str) -> None:
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO inbound_sms (message_sid, reply)
+                VALUES (?, ?)
+                ON CONFLICT(message_sid) DO NOTHING
+                """,
+                (message_sid, reply),
+            )
+
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        conn = sqlite3.connect(self.path)
+        conn = sqlite3.connect(self.path, timeout=5)
         conn.row_factory = sqlite3.Row
         try:
             yield conn

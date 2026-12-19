@@ -78,6 +78,25 @@ Budget, timezone, quiet hours, and the weekly message cap live in `config.toml`.
 
 If a message does not contain one clear amount, Andy asks. It will not guess. `about 14` and `14 or 15` are not saved.
 
+## Text messages
+
+The same replies can go out by text. This is a second process. The Telegram bot can keep running, and both use `andy.db`.
+
+1. In [Twilio](https://www.twilio.com/), buy a phone number.
+2. Set that number's inbound webhook to HTTP POST and your public `/sms` URL, for example `https://your-host.example/sms`.
+3. Add these to `.env`:
+   - `TWILIO_AUTH_TOKEN` from the Twilio console. Treat it like the bot token.
+   - `ALLOWED_PHONE_NUMBER`, your cell in E.164, like `+15551234567`
+   - `PUBLIC_WEBHOOK_URL`, the same URL you gave Twilio, including `https` and `/sms`
+
+`PUBLIC_WEBHOOK_URL` has to match the webhook URL character for character. Twilio signs that exact URL. On a laptop, Twilio cannot reach `localhost`, so use a tunnel and put the tunnel URL in both places. Buying the number and hosting the process sit outside this repo.
+
+```bash
+python -m andy.sms
+```
+
+Leave that process running. After `Andy SMS is running.`, text the Twilio number the same lines as above. Texts from every other number are ignored. The process listens on port 8080 unless `SMS_PORT` is set. Stop it with Ctrl-C.
+
 ## Tests
 
 ```bash

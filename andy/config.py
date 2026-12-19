@@ -24,6 +24,9 @@ class Settings:
     anthropic_api_key: str
     anthropic_model: str
     database_path: Path
+    twilio_auth_token: str = ""
+    allowed_phone_number: str = ""
+    public_webhook_url: str = ""
 
     def __repr__(self) -> str:
         return (
@@ -93,6 +96,9 @@ def load_settings(
         anthropic_api_key=merged.get("ANTHROPIC_API_KEY", "").strip(),
         anthropic_model=merged.get("ANTHROPIC_MODEL", "").strip(),
         database_path=database_path,
+        twilio_auth_token=merged.get("TWILIO_AUTH_TOKEN", "").strip(),
+        allowed_phone_number=merged.get("ALLOWED_PHONE_NUMBER", "").strip(),
+        public_webhook_url=merged.get("PUBLIC_WEBHOOK_URL", "").strip(),
     )
 
 

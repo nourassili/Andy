@@ -19,6 +19,9 @@ def make_bot(
     tmp_path: Path,
     llm: object | None = None,
     user_id: int = 42,
+    twilio_auth_token: str = "",
+    allowed_phone_number: str = "",
+    public_webhook_url: str = "",
 ) -> tuple[AndyBot, Database]:
     settings = Settings(
         category="eating out and cafes",
@@ -32,6 +35,9 @@ def make_bot(
         anthropic_api_key="",
         anthropic_model="",
         database_path=tmp_path / "andy.db",
+        twilio_auth_token=twilio_auth_token,
+        allowed_phone_number=allowed_phone_number,
+        public_webhook_url=public_webhook_url,
     )
     db = Database(settings.database_path)
     db.initialize()

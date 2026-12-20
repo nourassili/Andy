@@ -98,6 +98,8 @@ class SmsApp:
     def __call__(self, environ, start_response):
         method = environ.get("REQUEST_METHOD", "")
         path = environ.get("PATH_INFO", "")
+        if path == "/health" and method == "GET":
+            return _respond(start_response, "200 OK", b"ok")
         if path != "/sms" or method != "POST":
             return _respond(start_response, "404 Not Found", b"")
 

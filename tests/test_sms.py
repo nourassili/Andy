@@ -148,6 +148,18 @@ def test_sms_settings_are_optional_and_stay_out_of_repr():
     assert "auth-secret" not in repr(loaded)
 
 
+def test_health_writes_nothing(tmp_path):
+    app, db = _app(tmp_path)
+    status, body = _call(app, "GET", "/health")
+    assert status == "200 OK"
+    assert body == b"ok"
+    assert db.latest_expense() is None
+
+    status, body = _call(app, "POST", "/health")
+    assert status == "404 Not Found"
+    assert body == b""
+
+
 def test_sms_process_requires_the_three_settings(tmp_path):
     bot, _db = make_bot(tmp_path)
     error = sms_config_error(bot.settings)
@@ -185,18 +197,15 @@ def _app(tmp_path):
     return SmsApp(bot, clock=lambda: NOW), db
 
 
-def _post(app, params, signature=None):
-    if signature is None:
-        signature = compute_signature(TOKEN, WEBHOOK, params)
-    raw = urlencode(params).encode()
+def _call(app, method, path, raw=b"", headers=None):
     environ = {
-        "REQUEST_METHOD": "POST",
-        "PATH_INFO": "/sms",
+        "REQUEST_METHOD": method,
+        "PATH_INFO": path,
         "CONTENT_LENGTH": str(len(raw)),
-        "CONTENT_TYPE": "application/x-www-form-urlencoded",
         "wsgi.input": io.BytesIO(raw),
-        "HTTP_X_TWILIO_SIGNATURE": signature,
     }
+    if headers:
+        environ.update(headers)
     captured: dict[str, str] = {}
 
     def start_response(status, headers, exc_info=None):
@@ -204,3 +213,19 @@ def _post(app, params, signature=None):
 
     body = b"".join(app(environ, start_response))
     return captured["status"], body
+
+
+def _post(app, params, signature=None):
+    if signature is None:
+        signature = compute_signature(TOKEN, WEBHOOK, params)
+    raw = urlencode(params).encode()
+    return _call(
+        app,
+        "POST",
+        "/sms",
+        raw,
+        {
+            "CONTENT_TYPE": "application/x-www-form-urlencoded",
+            "HTTP_X_TWILIO_SIGNATURE": signature,
+        },
+    )

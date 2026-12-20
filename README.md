@@ -89,13 +89,36 @@ The same replies can go out by text. This is a second process. The Telegram bot 
    - `ALLOWED_PHONE_NUMBER`, your cell in E.164, like `+15551234567`
    - `PUBLIC_WEBHOOK_URL`, the same URL you gave Twilio, including `https` and `/sms`
 
-`PUBLIC_WEBHOOK_URL` has to match the webhook URL character for character. Twilio signs that exact URL. On a laptop, Twilio cannot reach `localhost`, so use a tunnel and put the tunnel URL in both places. Buying the number and hosting the process sit outside this repo.
+`PUBLIC_WEBHOOK_URL` has to match the webhook URL character for character. Twilio signs that exact URL. On a laptop, Twilio cannot reach `localhost`, so use a tunnel and put the tunnel URL in both places.
 
 ```bash
 python -m andy.sms
 ```
 
 Leave that process running. After `Andy SMS is running.`, text the Twilio number the same lines as above. Texts from every other number are ignored. The process listens on port 8080 unless `SMS_PORT` is set. Stop it with Ctrl-C.
+
+## Put it where Twilio can reach it
+
+The container runs that same process. `andy.db` stays on a disk at `/data`, so a restart keeps the week. The setup is for [Fly.io](https://fly.io/). Install [flyctl](https://fly.io/docs/flyctl/), sign in, and from this directory:
+
+```bash
+fly volumes create andy_data --region ewr --size 1
+fly secrets set \
+  TELEGRAM_BOT_TOKEN=... \
+  TELEGRAM_USER_ID=... \
+  TWILIO_AUTH_TOKEN=... \
+  ALLOWED_PHONE_NUMBER=+15551234567 \
+  PUBLIC_WEBHOOK_URL=https://andy-sms.fly.dev/sms \
+  ANTHROPIC_API_KEY=... \
+  ANTHROPIC_MODEL=...
+fly deploy --ha=false
+```
+
+`PUBLIC_WEBHOOK_URL` is `https://`, the `app` name in `fly.toml`, and `.fly.dev/sms`. If `andy-sms` is already taken, change that name and use the new one here. Point the Twilio number's webhook at that same URL.
+
+The process still needs `TELEGRAM_BOT_TOKEN` and `TELEGRAM_USER_ID`. The user id is whose week a text updates. The token, that id, and your phone number stay in Fly secrets.
+
+`GET /health` answers `ok` so Fly can see the process is up. One machine stays running. The disk belongs to that machine, so leave the scale at one.
 
 ## Tests
 

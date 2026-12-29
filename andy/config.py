@@ -41,17 +41,23 @@ def project_root() -> Path:
     return Path(__file__).resolve().parent.parent
 
 
+def load_environment(
+    root: Path | None = None,
+    environ: Mapping[str, str] | None = None,
+) -> dict[str, str]:
+    """Read .env with process overrides, independent of bot credentials."""
+    project = project_root() if root is None else root
+    merged = _load_dotenv(project / ".env")
+    merged.update(os.environ if environ is None else environ)
+    return merged
+
+
 def load_settings(
     root: Path | None = None,
     environ: Mapping[str, str] | None = None,
 ) -> Settings:
     project = project_root() if root is None else root
-    merged: dict[str, str] = {}
-    merged.update(_load_dotenv(project / ".env"))
-    if environ is None:
-        merged.update(os.environ)
-    else:
-        merged.update(environ)
+    merged = load_environment(project, environ)
 
     config_path = project / "config.toml"
     if not config_path.is_file():

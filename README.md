@@ -43,7 +43,7 @@ If `python3.12` is not installed, [uv](https://docs.astral.sh/uv/) can fetch it:
 
 ```bash
 uv python install 3.12
-uv venv --python 3.12 .venv
+uv venv --python 3.12 --seed .venv
 source .venv/bin/activate
 pip install -e ".[dev]"
 ```
@@ -96,6 +96,32 @@ python -m andy.sms
 ```
 
 Leave that process running. After `Andy SMS is running.`, text the Twilio number the same lines as above. Texts from every other number are ignored. The process listens on port 8080 unless `SMS_PORT` is set. Stop it with Ctrl-C.
+
+## Plaid development
+
+The Python install above includes FastAPI, Uvicorn, form parsing for Twilio, SQLAlchemy, psycopg 3, Alembic, and the Plaid SDK. The current SMS server still uses WSGI and SQLite. The planned sync worker can use the existing Neon `sync_jobs` table through SQLAlchemy and psycopg without a separate queue service.
+
+To install React, TypeScript, and Plaid Link for the onboarding site, run this from the repository root with Node.js and npm installed.
+
+```bash
+npm ci --prefix website
+```
+
+### Neon and Alembic
+
+The nine PostgreSQL models live in `andy/postgres/models.py`. Set `DATABASE_URL` to the pooled Neon URL and `DATABASE_DIRECT_URL` to the direct URL for the same branch and database in your local `.env`. Keep the TLS options from Neon. The PostgreSQL code reads these settings independently of Telegram credentials.
+
+**Existing Neon database** — If the nine tables and triggers already match `migrations/versions/0001_neon.py` and Alembic hasn't been initialized, register the baseline once from the repository root.
+
+```bash
+alembic stamp 0001_neon
+```
+
+Stamping writes the revision to `public.alembic_version`, creating that tracking table if necessary. It skips the baseline DDL and does not verify the schema. Running the initial upgrade on an existing, unstamped database will attempt to create objects that already exist.
+
+**Empty development database** — Run `alembic upgrade head` to create the schema, including the update triggers. The baseline blocks downgrades that would drop the original tables.
+
+For application code, call `create_session_factory()` from `andy.postgres.session` once per process. Use `with factory.begin() as session:` for each transaction. The context manager commits on success, rolls back on error, and closes the session. Set the authenticated user's `user_id` explicitly when creating accounts and transactions.
 
 ## Tests
 

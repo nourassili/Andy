@@ -52,6 +52,32 @@ def load_environment(
     return merged
 
 
+@dataclass(frozen=True, repr=False)
+class PlaidSettings:
+    client_id: str
+    secret: str
+    encryption_key: str
+
+
+def load_plaid_settings(*, production: bool = False) -> PlaidSettings:
+    env = load_environment()
+    expected = "production" if production else "sandbox"
+    if env.get("PLAID_ENV", "sandbox").strip().lower() != expected:
+        raise ValueError(f"This command requires PLAID_ENV={expected}")
+    if production:
+        secret = _required(env, "PLAID_PRODUCTION_SECRET")
+    else:
+        # Existing Sandbox installations used PLAID_SECRET.
+        secret = env.get("PLAID_SANDBOX_SECRET", "").strip() or env.get("PLAID_SECRET", "").strip()
+        if not secret:
+            raise ValueError("Set PLAID_SANDBOX_SECRET in .env")
+    return PlaidSettings(
+        client_id=_required(env, "PLAID_CLIENT_ID"),
+        secret=secret,
+        encryption_key=_required(env, "TOKEN_ENCRYPTION_KEY"),
+    )
+
+
 def load_settings(
     root: Path | None = None,
     environ: Mapping[str, str] | None = None,

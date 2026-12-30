@@ -13,6 +13,7 @@ dependencies = [
     "alembic>=1.14,<2",
     "psycopg[binary]>=3.2,<4",
     "plaid-python>=49,<50",
+    "cryptography>=44",
 ]
 
 [project.optional-dependencies]

@@ -41,17 +41,49 @@ def project_root() -> Path:
     return Path(__file__).resolve().parent.parent
 
 
+def load_environment(
+    root: Path | None = None,
+    environ: Mapping[str, str] | None = None,
+) -> dict[str, str]:
+    """Read .env with process overrides, independent of bot credentials."""
+    project = project_root() if root is None else root
+    merged = _load_dotenv(project / ".env")
+    merged.update(os.environ if environ is None else environ)
+    return merged
+
+
+@dataclass(frozen=True, repr=False)
+class PlaidSettings:
+    client_id: str
+    secret: str
+    encryption_key: str
+
+
+def load_plaid_settings(*, production: bool = False) -> PlaidSettings:
+    env = load_environment()
+    expected = "production" if production else "sandbox"
+    if env.get("PLAID_ENV", "sandbox").strip().lower() != expected:
+        raise ValueError(f"This command requires PLAID_ENV={expected}")
+    if production:
+        secret = _required(env, "PLAID_PRODUCTION_SECRET")
+    else:
+        # Existing Sandbox installations used PLAID_SECRET.
+        secret = env.get("PLAID_SANDBOX_SECRET", "").strip() or env.get("PLAID_SECRET", "").strip()
+        if not secret:
+            raise ValueError("Set PLAID_SANDBOX_SECRET in .env")
+    return PlaidSettings(
+        client_id=_required(env, "PLAID_CLIENT_ID"),
+        secret=secret,
+        encryption_key=_required(env, "TOKEN_ENCRYPTION_KEY"),
+    )
+
+
 def load_settings(
     root: Path | None = None,
     environ: Mapping[str, str] | None = None,
 ) -> Settings:
     project = project_root() if root is None else root
-    merged: dict[str, str] = {}
-    merged.update(_load_dotenv(project / ".env"))
-    if environ is None:
-        merged.update(os.environ)
-    else:
-        merged.update(environ)
+    merged = load_environment(project, environ)
 
     config_path = project / "config.toml"
     if not config_path.is_file():
